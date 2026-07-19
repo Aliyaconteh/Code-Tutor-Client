@@ -340,26 +340,10 @@ export default function Landing() {
                 <li><Link to="/dashboard" className="hover:text-primary-600 dark:hover:text-primary-400">Dashboard</Link></li>
               </ul>
             </div>
-            <div>
-              <h4 className="font-semibold text-dark-900 dark:text-dark-100 mb-4">Company</h4>
-              <ul className="space-y-2 text-sm text-dark-600 dark:text-dark-400">
-                <li><a href="#" className="hover:text-primary-600 dark:hover:text-primary-400">About</a></li>
-                <li><a href="#" className="hover:text-primary-600 dark:hover:text-primary-400">Blog</a></li>
-                <li><a href="#" className="hover:text-primary-600 dark:hover:text-primary-400">Careers</a></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold text-dark-900 dark:text-dark-100 mb-4">Legal</h4>
-              <ul className="space-y-2 text-sm text-dark-600 dark:text-dark-400">
-                <li><a href="#" className="hover:text-primary-600 dark:hover:text-primary-400">Privacy</a></li>
-                <li><a href="#" className="hover:text-primary-600 dark:hover:text-primary-400">Terms</a></li>
-                <li><a href="#" className="hover:text-primary-600 dark:hover:text-primary-400">Security</a></li>
-              </ul>
-            </div>
+          
+            
           </div>
-          <div className="mt-8 pt-8 border-t border-dark-200 dark:border-dark-800 text-center text-sm text-dark-500 dark:text-dark-400">
-            © 2024 Smart Code Tutor. All rights reserved.
-          </div>
+          
         </div>
       </footer>
     </div>
