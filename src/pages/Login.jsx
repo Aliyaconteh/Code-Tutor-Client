@@ -57,8 +57,8 @@ export default function Login() {
           {/* Wordmark */}
           <div className="flex flex-col items-center gap-2">
             <h1 className="text-4xl sm:text-[2.75rem] font-extrabold tracking-tight leading-none">
-              <span className="italic text-[#4fd6ef]">J</span>
-              <span className="text-white">Code-Tutor</span>
+              <span className="italic text-[#4fd6ef]">D</span>
+              <span className="text-white">evMind</span>
             </h1>
             <p className="text-[13px] text-[#8fb4c4] text-center max-w-[220px]">
               Sign in to continue analyzing your code
@@ -115,7 +115,7 @@ export default function Login() {
               className="mt-2 w-full rounded-2xl bg-gradient-to-r from-[#1ba9c9] to-[#0c7fa0] py-3.5 text-sm font-bold tracking-[0.15em] text-white uppercase shadow-lg shadow-[#0c7fa0]/30 hover:brightness-110 active:brightness-95 transition disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              Logining
+              Sign in
             </button>
           </form>
         </div>

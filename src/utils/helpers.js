@@ -35,6 +35,28 @@ export function truncate(str, length = 100) {
   return str.slice(0, length).trim() + '...';
 }
 
+// The AI (and, in a couple of spots, humans) name languages in natural
+// language — "C++", "C#", "Golang" — while every lookup table below keys
+// off the short internal codes used by Monaco/devicon ("cpp", "csharp",
+// "go"). Route every lookup through this first so "C++".toLowerCase()
+// resolves the same icon/color/extension as "cpp" does.
+const LANGUAGE_ALIASES = {
+  'c++': 'cpp',
+  'cplusplus': 'cpp',
+  'c#': 'csharp',
+  'c sharp': 'csharp',
+  'golang': 'go',
+  'py': 'python',
+  'js': 'javascript',
+  'ts': 'typescript',
+};
+
+export function normalizeLanguage(language) {
+  const lang = language?.toLowerCase().trim();
+  if (!lang) return lang;
+  return LANGUAGE_ALIASES[lang] || lang;
+}
+
 export function getLanguageColor(language) {
   const colors = {
     python: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
@@ -48,7 +70,69 @@ export function getLanguageColor(language) {
     go: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300',
     ruby: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
   };
-  return colors[language?.toLowerCase()] || 'bg-dark-100 text-dark-700 dark:bg-dark-700 dark:text-dark-300';
+  return colors[normalizeLanguage(language)] || 'bg-dark-100 text-dark-700 dark:bg-dark-700 dark:text-dark-300';
+}
+
+const DEVICON_BASE = 'https://cdn.jsdelivr.net/gh/devicons/devicon/icons';
+
+const LANGUAGE_ICON_MAP = {
+  python: 'python/python-original',
+  javascript: 'javascript/javascript-original',
+  typescript: 'typescript/typescript-original',
+  java: 'java/java-original',
+  cpp: 'cplusplus/cplusplus-original',
+  c: 'c/c-original',
+  csharp: 'csharp/csharp-original',
+  php: 'php/php-original',
+  go: 'go/go-original',
+  ruby: 'ruby/ruby-original',
+  rust: 'rust/rust-original',
+  swift: 'swift/swift-original',
+  kotlin: 'kotlin/kotlin-original',
+  html: 'html5/html5-original',
+  css: 'css3/css3-original',
+};
+
+const FRAMEWORK_ICON_MAP = {
+  react: 'react/react-original',
+  'react.js': 'react/react-original',
+  vue: 'vuejs/vuejs-original',
+  'vue.js': 'vuejs/vuejs-original',
+  angular: 'angularjs/angularjs-original',
+  django: 'django/django-plain',
+  flask: 'flask/flask-original',
+  express: 'express/express-original',
+  'express.js': 'express/express-original',
+  next: 'nextjs/nextjs-original',
+  'next.js': 'nextjs/nextjs-original',
+  nextjs: 'nextjs/nextjs-original',
+  laravel: 'laravel/laravel-plain',
+  rails: 'rails/rails-plain',
+  'ruby on rails': 'rails/rails-plain',
+  spring: 'spring/spring-original',
+  'spring boot': 'spring/spring-original',
+  svelte: 'svelte/svelte-original',
+  nestjs: 'nestjs/nestjs-original',
+  fastapi: 'fastapi/fastapi-original',
+  dotnet: 'dotnetcore/dotnetcore-original',
+  '.net': 'dotnetcore/dotnetcore-original',
+};
+
+/**
+ * Returns a devicon CDN logo URL for the given framework, falling back to the
+ * language logo. Returns null when neither is recognized, so callers can fall
+ * back to a generic icon.
+ */
+export function getLanguageIconUrl(language, framework) {
+  const fw = framework?.toLowerCase().trim();
+  if (fw && FRAMEWORK_ICON_MAP[fw]) {
+    return `${DEVICON_BASE}/${FRAMEWORK_ICON_MAP[fw]}.svg`;
+  }
+  const lang = normalizeLanguage(language);
+  if (lang && LANGUAGE_ICON_MAP[lang]) {
+    return `${DEVICON_BASE}/${LANGUAGE_ICON_MAP[lang]}.svg`;
+  }
+  return null;
 }
 
 export function getSeverityColor(severity) {
@@ -96,6 +180,22 @@ export function detectLanguageFromFilename(filename) {
   return map[ext] || ext;
 }
 
+export function getFileExtension(language) {
+  const map = {
+    python: 'py',
+    javascript: 'js',
+    typescript: 'ts',
+    java: 'java',
+    cpp: 'cpp',
+    c: 'c',
+    csharp: 'cs',
+    php: 'php',
+    go: 'go',
+    ruby: 'rb',
+  };
+  return map[normalizeLanguage(language)] || 'txt';
+}
+
 export function getMonacoLanguage(language) {
   const map = {
     python: 'python',
@@ -109,7 +209,7 @@ export function getMonacoLanguage(language) {
     go: 'go',
     ruby: 'ruby',
   };
-  return map[language?.toLowerCase()] || 'plaintext';
+  return map[normalizeLanguage(language)] || 'plaintext';
 }
 
 export function debounce(fn, delay) {

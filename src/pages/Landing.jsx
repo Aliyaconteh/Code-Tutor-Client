@@ -108,7 +108,7 @@ export default function Landing() {
             <Link to="/" className="flex items-center gap-2">
               <Code className="h-8 w-8 text-primary-600 dark:text-primary-400" />
               <span className="text-xl font-bold text-dark-900 dark:text-dark-100">
-                Smart Code Tutor
+                DevMind
               </span>
             </Link>
             <div className="flex items-center gap-4">
@@ -159,12 +159,9 @@ export default function Landing() {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle className="h-4 w-4 text-green-500" />
-                  10+ languages supported
+                  5+ languages supported
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle className="h-4 w-4 text-green-500" />
-                  Free tier available
-                </span>
+                
               </div>
             </div>
           </div>
@@ -325,7 +322,7 @@ export default function Landing() {
               <Link to="/" className="flex items-center gap-2 mb-4">
                 <Code className="h-8 w-8 text-primary-600 dark:text-primary-400" />
                 <span className="text-xl font-bold text-dark-900 dark:text-dark-100">
-                  Smart Code Tutor
+                  DevMind
                 </span>
               </Link>
               <p className="text-dark-600 dark:text-dark-400 text-sm">

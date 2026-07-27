@@ -9,7 +9,8 @@ import { Button } from '../components/Common/Button';
 import { Input } from '../components/Common/Input';
 import { Dropdown } from '../components/Common/Dropdown';
 import { Modal } from '../components/Common/Modal';
-import { cn, formatRelativeTime, getLanguageColor, getComplexityColor } from '../utils/helpers';
+import { LanguageLogo } from '../components/Common/LanguageLogo';
+import { cn, formatRelativeTime, getComplexityColor } from '../utils/helpers';
 import {
   Search,
   Filter,
@@ -31,6 +32,65 @@ const sortOptions = [
   { value: 'language', label: 'Language' },
   { value: 'framework', label: 'Framework' },
 ];
+
+function AnalysisCard({ analysis, onView, onDelete }) {
+  return (
+    <Card className="p-4 flex flex-col h-full" hover>
+      <div className="flex items-start gap-3">
+        <LanguageLogo language={analysis.language} framework={analysis.framework} />
+        <div className="flex-1 min-w-0">
+          <h3 className="font-medium text-dark-900 dark:text-dark-100 truncate">
+            {analysis.framework ? `${analysis.framework} ` : ''}{analysis.language}
+          </h3>
+          <div className="flex items-center gap-2 flex-wrap mt-1">
+            {analysis.framework && (
+              <Badge variant="outline" size="sm">{analysis.framework}</Badge>
+            )}
+            {analysis.paradigm && (
+              <Badge variant="outline" size="sm">{analysis.paradigm}</Badge>
+            )}
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onDelete}
+          className="text-red-600 hover:text-red-700 shrink-0"
+          aria-label="Delete analysis"
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </div>
+
+      <p className="text-sm text-dark-600 dark:text-dark-400 mt-3 line-clamp-3 flex-1">
+        {analysis.summary}
+      </p>
+
+      <div className="flex flex-wrap items-center gap-2 mt-3 text-sm text-dark-500 dark:text-dark-400">
+        <span className="flex items-center gap-1">
+          <Clock className="h-3.5 w-3.5" />
+          {formatRelativeTime(analysis.created_at)}
+        </span>
+        <span className={cn('px-2 py-0.5 rounded text-xs', getComplexityColor(analysis.complexity_time))}>
+          Time: {analysis.complexity_time}
+        </span>
+        <span className={cn('px-2 py-0.5 rounded text-xs', getComplexityColor(analysis.complexity_space))}>
+          Space: {analysis.complexity_space}
+        </span>
+      </div>
+
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onView}
+        rightIcon={<ArrowRight className="h-4 w-4" />}
+        className="mt-4 w-full"
+      >
+        View Analysis
+      </Button>
+    </Card>
+  );
+}
 
 export default function History() {
   const navigate = useNavigate();
@@ -202,16 +262,19 @@ export default function History() {
       </Card>
 
       {loading ? (
-        <div className="space-y-4">
-          {[1, 2, 3, 4, 5].map((i) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
             <Card key={i} className="p-4 animate-pulse">
-              <div className="flex items-center gap-4">
-                <div className="h-10 w-10 rounded-lg bg-dark-200 dark:bg-dark-700" />
+              <div className="flex items-center gap-3">
+                <div className="h-12 w-12 rounded-xl bg-dark-200 dark:bg-dark-700" />
                 <div className="flex-1 space-y-2">
                   <div className="h-4 w-3/4 bg-dark-200 dark:bg-dark-700 rounded" />
                   <div className="h-3 w-1/2 bg-dark-200 dark:bg-dark-700 rounded" />
                 </div>
               </div>
+              <div className="h-3 w-full bg-dark-200 dark:bg-dark-700 rounded mt-4" />
+              <div className="h-3 w-2/3 bg-dark-200 dark:bg-dark-700 rounded mt-2" />
+              <div className="h-8 w-full bg-dark-200 dark:bg-dark-700 rounded mt-4" />
             </Card>
           ))}
         </div>
@@ -232,49 +295,14 @@ export default function History() {
         </Card>
       ) : (
         <>
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {analyses.map((analysis) => (
-              <Card key={analysis.id} className="p-4 hover:shadow-md transition-shadow">
-                <div className="flex items-start gap-4">
-                  <div className={cn('p-3 rounded-xl', getLanguageColor(analysis.language))}>
-                    <FileCode className="h-6 w-6" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-medium text-dark-900 dark:text-dark-100 truncate">
-                        {analysis.framework ? `${analysis.framework} ` : ''}{analysis.language}
-                      </h3>
-                      {analysis.framework && (
-                        <Badge variant="outline" size="sm">{analysis.framework}</Badge>
-                      )}
-                      <Badge variant="outline" size="sm">{analysis.paradigm}</Badge>
-                    </div>
-                    <p className="text-sm text-dark-600 dark:text-dark-400 mt-1 line-clamp-2">
-                      {analysis.summary}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-4 mt-3 text-sm text-dark-500 dark:text-dark-400">
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5" />
-                        {formatRelativeTime(analysis.created_at)}
-                      </span>
-                      <span className={cn('px-2 py-0.5 rounded', getComplexityColor(analysis.complexity_time))}>
-                        Time: {analysis.complexity_time}
-                      </span>
-                      <span className={cn('px-2 py-0.5 rounded', getComplexityColor(analysis.complexity_space))}>
-                        Space: {analysis.complexity_space}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="sm" onClick={() => handleViewAnalysis(analysis.id)}>
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => { setAnalysisToDelete(analysis.id); setDeleteModalOpen(true); }} className="text-red-600 hover:text-red-700">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              </Card>
+              <AnalysisCard
+                key={analysis.id}
+                analysis={analysis}
+                onView={() => handleViewAnalysis(analysis.id)}
+                onDelete={() => { setAnalysisToDelete(analysis.id); setDeleteModalOpen(true); }}
+              />
             ))}
           </div>
 

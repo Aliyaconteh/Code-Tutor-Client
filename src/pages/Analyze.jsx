@@ -5,17 +5,20 @@ import { useAuth } from '../context/AuthContext';
 import { analysisService } from '../services/analysis';
 import { chatService } from '../services/chat';
 import toast from 'react-hot-toast';
-import { Card, CardHeader, CardContent } from '../components/Common/Card';
+import { Card, CardContent } from '../components/Common/Card';
 import { Button } from '../components/Common/Button';
 import { Badge } from '../components/Common/Badge';
 import { Modal } from '../components/Common/Modal';
 import { Dropdown } from '../components/Common/Dropdown';
-import { cn, getLanguageColor, getSeverityColor, getComplexityColor, getMonacoLanguage, detectLanguageFromFilename } from '../utils/helpers';
+import { LanguageLogo } from '../components/Common/LanguageLogo';
+import { AnalyzingState } from '../components/Common/AnalyzingState';
+import { CodeBlock } from '../components/Common/CodeBlock';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { cn, getComplexityColor, getMonacoLanguage, detectLanguageFromFilename, getFileExtension, formatRelativeTime } from '../utils/helpers';
 import {
   FileText,
   Play,
   Loader2,
-  Copy,
   Download,
   CheckCircle,
   AlertTriangle,
@@ -28,6 +31,8 @@ import {
   UploadCloud,
   Bug,
   Sparkles,
+  Clock,
+  X,
 } from 'lucide-react';
 
 const languageOptions = [
@@ -69,7 +74,49 @@ const defaultCode = `def fibonacci(n):
 # Example usage
 print(fibonacci(10))`;
 
-// Fixed provider — the manual AI-provider selector has been removed from the UI.
+// One-click starter snippets so a first-time user (or a professor watching a
+// demo) can see the whole pipeline run without having their own code ready.
+const EXAMPLES = [
+  {
+    label: 'Python · Recursion',
+    language: 'python',
+    code: defaultCode,
+  },
+  {
+    label: 'JavaScript · Off-by-one bug',
+    language: 'javascript',
+    code: `function sumArray(arr) {
+  let total = 0;
+  for (let i = 0; i <= arr.length; i++) {
+    total += arr[i];
+  }
+  return total;
+}
+
+console.log(sumArray([1, 2, 3, 4]));`,
+  },
+  {
+    label: 'Java · OOP basics',
+    language: 'java',
+    code: `public class Animal {
+    private String name;
+
+    public Animal(String name) {
+        this.name = name;
+    }
+
+    public String speak() {
+        return name + " makes a sound.";
+    }
+
+    public static void main(String[] args) {
+        Animal cat = new Animal("Cat");
+        System.out.println(cat.speak());
+    }
+}`,
+  },
+];
+
 const DEFAULT_PROVIDER = 'gemini';
 
 export default function Analyze() {
@@ -87,6 +134,8 @@ export default function Analyze() {
   const [chatModalOpen, setChatModalOpen] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef(null);
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const chatDocked = chatModalOpen && isDesktop;
 
   useEffect(() => {
     if (id) {
@@ -111,6 +160,7 @@ export default function Analyze() {
   };
 
   const handleAnalyze = async () => {
+    if (analyzing) return;
     if (!code.trim()) {
       toast.error('Please enter some code to analyze');
       return;
@@ -161,17 +211,32 @@ export default function Analyze() {
     if (file) processFile(file);
   };
 
+  const handleLoadExample = (example) => {
+    setCode(example.code);
+    setLanguage(example.language);
+    toast.success(`Loaded "${example.label}"`);
+  };
+
+  // Ctrl/Cmd+Enter analyzes from anywhere on the input screen, including
+  // while the Monaco editor has focus.
+  useEffect(() => {
+    if (showResults) return;
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        handleAnalyze();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showResults, code, language, analyzing]);
+
   const handleNewAnalysis = () => {
     setCode(defaultCode);
     setLanguage('auto');
     setAnalysis(null);
     setShowResults(false);
     navigate('/analyze');
-  };
-
-  const handleCopyCode = (codeToCopy) => {
-    navigator.clipboard.writeText(codeToCopy);
-    toast.success('Copied to clipboard!');
   };
 
   const handleDownloadCode = (codeToDownload, filename) => {
@@ -192,73 +257,70 @@ export default function Analyze() {
     );
   }
 
+  const tabCounts = {
+    explanations: analysis?.line_explanations?.length || 0,
+    issues: (analysis?.bugs?.length || 0) + (analysis?.security?.length || 0),
+    optimizations: analysis?.optimizations?.length || 0,
+  };
+
   return (
-    <div className="space-y-6">
+    <div className={cn('space-y-6 transition-[padding] duration-200', chatDocked && 'lg:pr-[26rem] xl:pr-[29rem]')}>
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-dark-900 dark:text-dark-100">
+          <h1 className="text-2xl sm:text-3xl font-bold text-dark-900 dark:text-dark-100">
             {id ? 'View Analysis' : 'Analyze Code'}
           </h1>
-          <p className="text-dark-600 dark:text-dark-400 mt-1">
+          <p className="text-dark-600 dark:text-dark-400 mt-1 text-sm sm:text-base">
             Paste code or upload a file to get AI-powered analysis
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {showResults && (
             <Button variant="outline" onClick={handleNewAnalysis} leftIcon={<Plus className="h-4 w-4" />}>
               New Analysis
             </Button>
           )}
-          {analysis && analysis.id && !id && (
-            <Button onClick={() => setChatModalOpen(true)} leftIcon={<MessageSquare className="h-4 w-4" />}>
-              Chat with AI
+          {analysis && analysis.id && (
+            <Button
+              variant={chatModalOpen ? 'secondary' : 'primary'}
+              onClick={() => setChatModalOpen((prev) => !prev)}
+              leftIcon={<MessageSquare className="h-4 w-4" />}
+            >
+              {chatModalOpen ? 'Close Chat' : 'Chat with AI'}
             </Button>
           )}
         </div>
       </div>
 
+      {/* Input Section */}
       {!showResults && (
-        <Card className="p-4 sm:p-6">
-          <div className="grid lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-4">
+        <Card className="p-4 sm:p-6 w-full max-w-full mx-0">
+          {analyzing ? (
+            <AnalyzingState code={code} language={language} />
+          ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div className="lg:col-span-3 space-y-3">
+              {/* Editor */}
               <div>
-                <label className="block text-sm font-medium text-dark-700 dark:text-dark-300 mb-2">
-                  Code Editor
-                </label>
-                <div className="relative border border-dark-200 dark:border-dark-700 rounded-lg overflow-hidden">
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-dark-50 dark:bg-dark-900 border-b border-dark-200 dark:border-dark-700">
-                    <Dropdown
-                      options={languageOptions}
-                      value={language}
-                      onSelect={(opt) => setLanguage(opt.value)}
-                      placeholder="Language"
-                      className="w-40"
-                    />
-                    <span className="text-xs text-dark-500 dark:text-dark-400">
-                      {code.split('\n').length} lines
-                    </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <label className="text-sm font-medium text-dark-700 dark:text-dark-300">
+                    Code Editor
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs text-dark-400 dark:text-dark-500">Try:</span>
+                    {EXAMPLES.map((example) => (
+                      <button
+                        key={example.label}
+                        type="button"
+                        onClick={() => handleLoadExample(example)}
+                        className="text-xs font-medium px-2.5 py-1 rounded-full border border-dark-200 dark:border-dark-700 text-dark-600 dark:text-dark-400 hover:border-primary-300 hover:text-primary-600 dark:hover:border-primary-700 dark:hover:text-primary-400 transition-colors"
+                      >
+                        {example.label}
+                      </button>
+                    ))}
                   </div>
-                  <Editor
-                    height="400px"
-                    defaultLanguage={getMonacoLanguage(language)}
-                    value={code}
-                    onChange={(value) => value && setCode(value)}
-                    theme="vs-dark"
-                    options={{
-                      minimap: { enabled: false },
-                      fontSize: 14,
-                      lineNumbers: 'on',
-                      wordWrap: 'on',
-                      tabSize: 2,
-                      scrollBeyondLastLine: false,
-                      automaticLayout: true,
-                    }}
-                  />
                 </div>
-              </div>
-
-              {/* File upload: click-to-browse (via ref, no longer relies on implicit label behavior) + drag & drop */}
-              <div>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -267,15 +329,6 @@ export default function Analyze() {
                   className="hidden"
                 />
                 <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => fileInputRef.current?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      fileInputRef.current?.click();
-                    }
-                  }}
                   onDragOver={(e) => {
                     e.preventDefault();
                     setDragActive(true);
@@ -283,32 +336,66 @@ export default function Analyze() {
                   onDragLeave={() => setDragActive(false)}
                   onDrop={handleDrop}
                   className={cn(
-                    'flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-6 py-8 text-center cursor-pointer transition-colors',
+                    'relative border rounded-lg overflow-hidden transition-colors',
                     dragActive
-                      ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                      : 'border-dark-200 dark:border-dark-700 hover:border-primary-300 dark:hover:border-primary-700 hover:bg-dark-50 dark:hover:bg-dark-800/50'
+                      ? 'border-primary-500 ring-2 ring-primary-500/20'
+                      : 'border-dark-200 dark:border-dark-700'
                   )}
                 >
-                  {analyzing ? (
-                    <>
-                      <Loader2 className="h-8 w-8 text-primary-500 animate-spin" />
-                      <p className="text-sm font-medium text-dark-700 dark:text-dark-300">Analyzing file…</p>
-                    </>
-                  ) : (
-                    <>
-                      <UploadCloud className="h-8 w-8 text-dark-400 dark:text-dark-500" />
-                      <p className="text-sm font-medium text-dark-700 dark:text-dark-300">
-                        <span className="text-primary-600 dark:text-primary-400">Click to upload</span> or drag and drop
-                      </p>
-                      <p className="text-xs text-dark-500 dark:text-dark-400">
-                        .py, .js, .ts, .java, .cpp, .c, .cs, .php, .go, .rb · max 10MB
-                      </p>
-                    </>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-dark-50 dark:bg-dark-900 border-b border-dark-200 dark:border-dark-700">
+                    <Dropdown
+                      options={languageOptions}
+                      value={language}
+                      onSelect={(opt) => setLanguage(opt.value)}
+                      placeholder="Language"
+                      className="w-40 sm:w-48"
+                    />
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex items-center gap-1 text-xs font-medium text-dark-500 dark:text-dark-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
+                      >
+                        <UploadCloud className="h-3.5 w-3.5" /> Upload file
+                      </button>
+                      <span className="text-xs text-dark-500 dark:text-dark-400">
+                        {code.split('\n').length} lines
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-64 sm:h-96 lg:h-[calc(100vh-24rem)] lg:min-h-[420px] relative">
+                    <Editor
+                      defaultLanguage={getMonacoLanguage(language)}
+                      value={code}
+                      onChange={(value) => value && setCode(value)}
+                      theme="vs-dark"
+                      options={{
+                        minimap: { enabled: false },
+                        fontSize: 14,
+                        lineNumbers: 'on',
+                        wordWrap: 'on',
+                        tabSize: 2,
+                        scrollBeyondLastLine: false,
+                        automaticLayout: true,
+                      }}
+                    />
+                    {dragActive && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-primary-500/10 backdrop-blur-[1px] pointer-events-none">
+                        <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-white dark:bg-dark-900 border border-primary-300 dark:border-primary-700 shadow-lg">
+                          <UploadCloud className="h-4 w-4 text-primary-600 dark:text-primary-400" />
+                          <span className="text-sm font-medium text-dark-900 dark:text-dark-100">Drop your file to load it</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
+                <p className="text-xs text-dark-400 dark:text-dark-500 mt-2">
+                  Drag and drop a file anywhere on the editor, or click "Upload file" · .py, .js, .ts, .java, .cpp, .c, .cs, .php, .go, .rb · max 10MB
+                </p>
               </div>
             </div>
 
+            {/* Sidebar */}
             <div className="space-y-4">
               <Card className="p-4">
                 <h3 className="font-medium text-dark-900 dark:text-dark-100 mb-3">What you'll get</h3>
@@ -326,71 +413,134 @@ export default function Analyze() {
                 onClick={handleAnalyze}
                 className="w-full"
                 size="lg"
-                loading={analyzing}
                 leftIcon={<Play className="h-4 w-4" />}
+                disabled={!code.trim()}
               >
-                {analyzing ? 'Analyzing...' : 'Analyze Code'}
+                Analyze Code
               </Button>
 
               <p className="text-center text-xs text-dark-500 dark:text-dark-400">
                 This will use 1 AI request from your quota
               </p>
+              <p className="text-center text-xs text-dark-400 dark:text-dark-500">
+                <kbd className="px-1.5 py-0.5 rounded border border-dark-300 dark:border-dark-600 bg-dark-50 dark:bg-dark-800 font-mono text-[10px]">Ctrl</kbd>
+                {' '}+{' '}
+                <kbd className="px-1.5 py-0.5 rounded border border-dark-300 dark:border-dark-600 bg-dark-50 dark:bg-dark-800 font-mono text-[10px]">Enter</kbd>
+                {' '}to analyze
+              </p>
             </div>
           </div>
+          )}
         </Card>
       )}
 
+      {/* Results Section */}
       {showResults && analysis && (
         <div className="space-y-6">
-          <Card>
-            <CardHeader
-              title="Analysis Results"
-              description={analysis.summary}
-              action={
-                <div className="flex items-center gap-2">
-                  <Badge className={getLanguageColor(analysis.language)}>{analysis.language}</Badge>
-                  {analysis.framework && <Badge variant="outline">{analysis.framework}</Badge>}
-                  {analysis.paradigm && <Badge variant="outline" size="sm">{analysis.paradigm}</Badge>}
+          <Card className="w-full max-w-full mx-0 overflow-hidden">
+            <div className="flex items-start gap-3 sm:gap-4 mb-6">
+              <LanguageLogo language={analysis.language} framework={analysis.framework} size="lg" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary-600 dark:text-primary-400">
+                  Analysis Result
+                </p>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-0.5">
+                  <h2 className="text-lg sm:text-xl font-semibold text-dark-900 dark:text-dark-100 truncate">
+                    {analysis.framework ? `${analysis.framework} ` : ''}{analysis.language}
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {analysis.paradigm && <Badge variant="outline" size="sm">{analysis.paradigm}</Badge>}
+                    <Badge className={getComplexityColor(analysis.complexity_time)} size="sm">
+                      <Zap className="h-3 w-3" /> {analysis.complexity_time || 'N/A'}
+                    </Badge>
+                    <Badge className={getComplexityColor(analysis.complexity_space)} size="sm">
+                      <Brain className="h-3 w-3" /> {analysis.complexity_space || 'N/A'}
+                    </Badge>
+                  </div>
                 </div>
-              }
-            />
-            <CardContent>
-              <div className="flex gap-2 overflow-x-auto pb-1 mb-6 -mx-1 px-1">
+                {analysis.created_at && (
+                  <p className="flex items-center gap-1 text-xs text-dark-500 dark:text-dark-400 mt-1.5">
+                    <Clock className="h-3 w-3" /> Analyzed {formatRelativeTime(analysis.created_at)}
+                  </p>
+                )}
+              </div>
+            </div>
+            <CardContent className="w-full">
+              {/* Tabs - scrollable on mobile */}
+              <div className="flex gap-2 overflow-x-auto pb-1 mb-6 -mx-1 px-1 scrollbar-thin">
                 {resultTabs.map(({ id: tabId, label, icon: Icon }) => (
                   <button
                     key={tabId}
                     onClick={() => setActiveTab(tabId)}
                     className={cn(
-                      'flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap flex-shrink-0',
+                      'flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap flex-shrink-0',
                       activeTab === tabId
                         ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
                         : 'text-dark-600 hover:text-dark-900 hover:bg-dark-100 dark:text-dark-400 dark:hover:bg-dark-800'
                     )}
                   >
                     <Icon className="h-4 w-4" /> {label}
+                    {tabCounts[tabId] > 0 && (
+                      <span
+                        className={cn(
+                          'inline-flex items-center justify-center h-4 min-w-[1rem] px-1 rounded-full text-[10px] font-semibold text-white',
+                          tabId === 'issues' ? 'bg-red-500' : 'bg-dark-400 dark:bg-dark-500'
+                        )}
+                      >
+                        {tabCounts[tabId]}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
 
+              {/* Tab content */}
               {activeTab === 'summary' && (
                 <div className="space-y-6">
-                  <div className="prose prose-dark dark:prose-invert max-w-none">
-                    {analysis.summary && <p className="text-dark-700 dark:text-dark-300">{analysis.summary}</p>}
-                  </div>
-                  <div className="grid md:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-lg bg-dark-50 dark:bg-dark-800/50">
-                      <h4 className="font-medium text-dark-900 dark:text-dark-100 mb-2">Time Complexity</h4>
-                      <Badge className={getComplexityColor(analysis.complexity_time)} size="lg">
-                        {analysis.complexity_time || 'N/A'}
-                      </Badge>
+                  {analysis.summary ? (
+                    <p className="text-dark-700 dark:text-dark-300 text-sm sm:text-base leading-relaxed">
+                      {analysis.summary}
+                    </p>
+                  ) : (
+                    <p className="text-dark-500 dark:text-dark-400 text-sm italic">
+                      No summary was returned for this analysis.
+                    </p>
+                  )}
+
+                  {(tabCounts.issues > 0 || tabCounts.optimizations > 0 || tabCounts.explanations > 0) && (
+                    <div className="flex flex-wrap gap-2 pt-4 border-t border-dark-100 dark:border-dark-800">
+                      {tabCounts.issues > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('issues')}
+                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-full border border-dark-200 dark:border-dark-700 text-dark-700 dark:text-dark-300 hover:border-red-300 hover:bg-red-50 dark:hover:border-red-800 dark:hover:bg-red-900/20 transition-colors"
+                        >
+                          <AlertTriangle className="h-3.5 w-3.5 text-red-500" />
+                          {tabCounts.issues} issue{tabCounts.issues === 1 ? '' : 's'} found
+                        </button>
+                      )}
+                      {tabCounts.optimizations > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('optimizations')}
+                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-full border border-dark-200 dark:border-dark-700 text-dark-700 dark:text-dark-300 hover:border-green-300 hover:bg-green-50 dark:hover:border-green-800 dark:hover:bg-green-900/20 transition-colors"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 text-green-500" />
+                          {tabCounts.optimizations} optimization{tabCounts.optimizations === 1 ? '' : 's'} suggested
+                        </button>
+                      )}
+                      {tabCounts.explanations > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('explanations')}
+                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-full border border-dark-200 dark:border-dark-700 text-dark-700 dark:text-dark-300 hover:border-primary-300 hover:bg-primary-50 dark:hover:border-primary-700 dark:hover:bg-primary-900/20 transition-colors"
+                        >
+                          <FileText className="h-3.5 w-3.5 text-primary-500" />
+                          {tabCounts.explanations} line{tabCounts.explanations === 1 ? '' : 's'} explained
+                        </button>
+                      )}
                     </div>
-                    <div className="p-4 rounded-lg bg-dark-50 dark:bg-dark-800/50">
-                      <h4 className="font-medium text-dark-900 dark:text-dark-100 mb-2">Space Complexity</h4>
-                      <Badge className={getComplexityColor(analysis.complexity_space)} size="lg">
-                        {analysis.complexity_space || 'N/A'}
-                      </Badge>
-                    </div>
-                  </div>
+                  )}
                 </div>
               )}
 
@@ -399,11 +549,11 @@ export default function Analyze() {
                   {analysis.line_explanations?.length > 0 ? (
                     analysis.line_explanations.map((item, index) => (
                       <div key={index} className="p-4 rounded-lg bg-dark-50 dark:bg-dark-800/50 border border-dark-200 dark:border-dark-700">
-                        <div className="flex items-start gap-3">
+                        <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
                           <span className="font-mono text-sm text-dark-500 dark:text-dark-400 min-w-[3rem]">
                             L{item.line}
                           </span>
-                          <code className="font-mono text-sm text-dark-700 dark:text-dark-300 bg-dark-100 dark:bg-dark-700 px-2 py-0.5 rounded">
+                          <code className="font-mono text-sm text-dark-700 dark:text-dark-300 bg-dark-100 dark:bg-dark-700 px-2 py-0.5 rounded break-all">
                             {item.code}
                           </code>
                           <p className="flex-1 text-dark-600 dark:text-dark-400 text-sm">{item.explanation}</p>
@@ -417,7 +567,7 @@ export default function Analyze() {
               )}
 
               {activeTab === 'complexity' && (
-                <div className="grid md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <Card className="p-4">
                     <h4 className="font-medium text-dark-900 dark:text-dark-100 mb-3 flex items-center gap-2">
                       <Zap className="h-5 w-5 text-yellow-500" /> Time Complexity
@@ -455,8 +605,8 @@ export default function Analyze() {
                           <div className="space-y-3">
                             {analysis.bugs.map((bug, index) => (
                               <div key={index} className="p-4 rounded-lg border border-red-200 dark:border-red-900/30 bg-red-50 dark:bg-red-900/10">
-                                <div className="flex items-start gap-3">
-                                  <Badge variant="danger" size="sm">{bug.severity}</Badge>
+                                <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
+                                  <Badge variant="danger" size="sm" className="self-start">{bug.severity}</Badge>
                                   <div className="flex-1">
                                     <p className="font-medium text-dark-900 dark:text-dark-100">{bug.description}</p>
                                     {bug.line && <p className="text-sm text-dark-500 dark:text-dark-400">Line {bug.line}</p>}
@@ -476,8 +626,8 @@ export default function Analyze() {
                           <div className="space-y-3">
                             {analysis.security.map((sec, index) => (
                               <div key={index} className="p-4 rounded-lg border border-orange-200 dark:border-orange-900/30 bg-orange-50 dark:bg-orange-900/10">
-                                <div className="flex items-start gap-3">
-                                  <Badge variant="warning" size="sm">{sec.severity}</Badge>
+                                <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
+                                  <Badge variant="warning" size="sm" className="self-start">{sec.severity}</Badge>
                                   <div className="flex-1">
                                     <p className="font-medium text-dark-900 dark:text-dark-100">{sec.type}: {sec.description}</p>
                                     {sec.line && <p className="text-sm text-dark-500 dark:text-dark-400">Line {sec.line}</p>}
@@ -505,17 +655,15 @@ export default function Analyze() {
                   {analysis.optimizations?.length > 0 ? (
                     analysis.optimizations.map((opt, index) => (
                       <div key={index} className="p-4 rounded-lg border border-green-200 dark:border-green-900/30 bg-green-50 dark:bg-green-900/10">
-                        <div className="flex items-start gap-3">
-                          <Badge variant="success" size="sm">{opt.type}</Badge>
+                        <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
+                          <Badge variant="success" size="sm" className="self-start">{opt.type}</Badge>
                           <div className="flex-1">
                             <p className="font-medium text-dark-900 dark:text-dark-100">{opt.description}</p>
                             {opt.line && <p className="text-sm text-dark-500 dark:text-dark-400">Line {opt.line}</p>}
                             {opt.improved_code && (
                               <div className="mt-3">
                                 <p className="text-sm font-medium text-dark-700 dark:text-dark-300 mb-1">Improved version:</p>
-                                <pre className="bg-dark-900 dark:bg-dark-950 rounded p-3 overflow-x-auto text-sm">
-                                  <code>{opt.improved_code}</code>
-                                </pre>
+                                <CodeBlock code={opt.improved_code} language={analysis.language} maxHeight="16rem" />
                               </div>
                             )}
                           </div>
@@ -534,18 +682,16 @@ export default function Analyze() {
                     <div>
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
                         <h4 className="font-medium text-dark-900 dark:text-dark-100">Refactored Code</h4>
-                        <div className="flex gap-2">
-                          <Button variant="outline" size="sm" onClick={() => handleCopyCode(analysis.refactored_code)} leftIcon={<Copy className="h-4 w-4" />}>
-                            Copy
-                          </Button>
-                          <Button variant="outline" size="sm" onClick={() => handleDownloadCode(analysis.refactored_code, `refactored.${language}`)} leftIcon={<Download className="h-4 w-4" />}>
-                            Download
-                          </Button>
-                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDownloadCode(analysis.refactored_code, `refactored.${getFileExtension(analysis.language)}`)}
+                          leftIcon={<Download className="h-4 w-4" />}
+                        >
+                          Download
+                        </Button>
                       </div>
-                      <pre className="bg-dark-900 dark:bg-dark-950 rounded-lg p-4 overflow-x-auto">
-                        <code className="text-sm font-mono text-dark-100">{analysis.refactored_code}</code>
-                      </pre>
+                      <CodeBlock code={analysis.refactored_code} language={analysis.language} />
                     </div>
                   ) : (
                     <p className="text-center text-dark-500 dark:text-dark-400 py-8">No refactored version available</p>
@@ -557,20 +703,54 @@ export default function Analyze() {
         </div>
       )}
 
-      <Modal
-        isOpen={chatModalOpen}
-        onClose={() => setChatModalOpen(false)}
-        title="Chat with AI"
-        description="Ask follow-up questions about your analyzed code"
-        size="lg"
-      >
-        <ChatPanel analysis={analysis} onClose={() => setChatModalOpen(false)} />
-      </Modal>
+      {/* Chat with AI: docked side panel on desktop (file stays visible on the
+          left, like Claude's panel in VS Code), a centered modal on mobile/tablet
+          where there isn't room for both side by side. */}
+      {chatDocked ? (
+        <div
+          className="flex fixed top-16 right-0 bottom-0 w-[26rem] xl:w-[29rem] flex-col bg-white dark:bg-dark-900 border-l border-dark-200 dark:border-dark-700 shadow-2xl z-40 motion-safe:animate-slide-in-right"
+          role="complementary"
+          aria-label="Chat with AI"
+        >
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-dark-200 dark:border-dark-700 flex-shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-8 w-8 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
+                <Brain className="h-4 w-4 text-primary-600 dark:text-primary-400" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-dark-900 dark:text-dark-100">Chat with AI</h3>
+                <p className="text-xs text-dark-500 dark:text-dark-400 truncate">
+                  Ask follow-up questions about your analyzed code
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setChatModalOpen(false)}
+              aria-label="Close chat"
+              className="p-1.5 rounded-lg text-dark-400 hover:text-dark-600 hover:bg-dark-100 dark:hover:bg-dark-800 transition-colors flex-shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <ChatPanel analysis={analysis} className="flex-1 min-h-0" />
+        </div>
+      ) : (
+        <Modal
+          isOpen={chatModalOpen}
+          onClose={() => setChatModalOpen(false)}
+          title="Chat with AI"
+          description="Ask follow-up questions about your analyzed code"
+          size="lg"
+          className="max-w-full sm:max-w-lg md:max-w-xl lg:max-w-2xl"
+        >
+          <ChatPanel analysis={analysis} />
+        </Modal>
+      )}
     </div>
   );
 }
 
-function ChatPanel({ analysis, onClose }) {
+function ChatPanel({ analysis, className }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -611,7 +791,7 @@ function ChatPanel({ analysis, onClose }) {
   };
 
   return (
-    <div className="flex flex-col h-[500px]">
+    <div className={cn('flex flex-col', className || 'h-[60vh] sm:h-[500px]')}>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.length === 0 && (
           <div className="text-center text-dark-500 dark:text-dark-400 py-8">
@@ -629,8 +809,8 @@ function ChatPanel({ analysis, onClose }) {
                 <Brain className="h-4 w-4 text-primary-600 dark:text-primary-400" />
               )}
             </div>
-            <div className={cn('max-w-[80%] p-3 rounded-2xl', msg.role === 'user' ? 'bg-primary-600 text-white rounded-tr-none' : 'bg-dark-100 dark:bg-dark-800 rounded-tl-none')}>
-              <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+            <div className={cn('max-w-[85%] sm:max-w-[80%] p-3 rounded-2xl', msg.role === 'user' ? 'bg-primary-600 text-white rounded-tr-none' : 'bg-dark-100 dark:bg-dark-800 rounded-tl-none')}>
+              <p className="text-sm whitespace-pre-wrap break-words">{msg.content}</p>
             </div>
           </div>
         ))}

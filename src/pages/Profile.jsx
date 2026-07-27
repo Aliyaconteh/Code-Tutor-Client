@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { profileService } from '../services/profile';
@@ -7,6 +7,7 @@ import { Card, CardHeader, CardContent } from '../components/Common/Card';
 import { Button } from '../components/Common/Button';
 import { Input } from '../components/Common/Input';
 import { Modal } from '../components/Common/Modal';
+import { UserAvatar } from '../components/Common/UserAvatar';
 import { cn } from '../utils/helpers';
 import {
   User,
@@ -34,7 +35,11 @@ export default function Profile() {
   const initialTab = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState(validTabIds.includes(initialTab) ? initialTab : 'profile');
   const [profileData, setProfileData] = useState({ name: '', avatar_url: '' });
-  const [passwordData, setPasswordData] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [passwordData, setPasswordData] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
   const [saving, setSaving] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -43,8 +48,19 @@ export default function Profile() {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [avatarPreviewError, setAvatarPreviewError] = useState(false);
 
   const activeTabMeta = profileTabs.find((tab) => tab.id === activeTab);
+
+  // Load user data into profile form
+  useEffect(() => {
+    if (user) {
+      setProfileData({
+        name: user.name || '',
+        avatar_url: user.avatar_url || '',
+      });
+    }
+  }, [user]);
 
   const handleProfileSave = async () => {
     setSaving(true);
@@ -69,9 +85,16 @@ export default function Profile() {
     }
     setChangingPassword(true);
     try {
-      await profileService.changePassword(passwordData.currentPassword, passwordData.newPassword);
+      await profileService.changePassword(
+        passwordData.currentPassword,
+        passwordData.newPassword
+      );
       toast.success('Password changed successfully');
-      setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPasswordData({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+      });
     } catch (error) {
       toast.error(error.message || 'Failed to change password');
     } finally {
@@ -98,9 +121,9 @@ export default function Profile() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto w-full space-y-4 sm:space-y-6 px-4 sm:px-6 lg:px-0 py-4 sm:py-6">
+    <div className="max-w-4xl mx-auto w-full space-y-4 sm:space-y-6 px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-dark-900 dark:text-dark-100">
+        <h1 className="text-2xl sm:text-3xl font-bold text-dark-900 dark:text-dark-100">
           Profile Settings
         </h1>
         <p className="text-sm sm:text-base text-dark-600 dark:text-dark-400 mt-1">
@@ -125,11 +148,13 @@ export default function Profile() {
                     onClick={() => setActiveTab(tab.id)}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'flex items-center gap-2 md:gap-3 px-3 py-2 md:py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap flex-shrink-0 md:w-full',
+                      'flex items-center gap-2 md:gap-3 px-3 py-2.5 md:py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap flex-shrink-0 md:w-full touch-manipulation',
                       isActive
                         ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
                         : 'text-dark-600 hover:text-dark-900 hover:bg-dark-100 dark:text-dark-400 dark:hover:text-dark-100 dark:hover:bg-dark-800',
-                      tab.variant === 'danger' && !isActive && 'text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20'
+                      tab.variant === 'danger' &&
+                        !isActive &&
+                        'text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20'
                     )}
                   >
                     <Icon className="h-5 w-5 flex-shrink-0" />
@@ -143,25 +168,33 @@ export default function Profile() {
 
         <Card className="flex-1 min-w-0">
           <CardHeader
-            title={activeTabMeta?.label === 'Profile' ? 'Profile Information' : activeTabMeta?.label === 'Security' ? 'Security' : 'Danger Zone'}
+            title={
+              activeTabMeta?.label === 'Profile'
+                ? 'Profile Information'
+                : activeTabMeta?.label === 'Security'
+                ? 'Security'
+                : 'Danger Zone'
+            }
             description={
-              activeTab === 'profile' ? 'Update your personal information' :
-              activeTab === 'security' ? 'Change your password and manage security settings' :
-              'Irreversible and destructive actions'
+              activeTab === 'profile'
+                ? 'Update your personal information'
+                : activeTab === 'security'
+                ? 'Change your password and manage security settings'
+                : 'Irreversible and destructive actions'
             }
           />
           <CardContent className="p-4 sm:p-6">
             {activeTab === 'profile' && (
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row items-center sm:items-center gap-4 text-center sm:text-left">
-                  <div className="h-20 w-20 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
-                    <span className="text-2xl font-bold text-primary-700 dark:text-primary-300">
-                      {user?.name?.charAt(0).toUpperCase() || 'U'}
-                    </span>
-                  </div>
+                  <UserAvatar user={user} size="lg" />
                   <div className="min-w-0">
-                    <h3 className="font-medium text-dark-900 dark:text-dark-100 truncate">{user?.name}</h3>
-                    <p className="text-sm text-dark-500 dark:text-dark-400 truncate">{user?.email}</p>
+                    <h3 className="font-medium text-dark-900 dark:text-dark-100 truncate">
+                      {user?.name}
+                    </h3>
+                    <p className="text-sm text-dark-500 dark:text-dark-400 truncate">
+                      {user?.email}
+                    </p>
                   </div>
                 </div>
 
@@ -169,7 +202,9 @@ export default function Profile() {
                   <Input
                     label="Full Name"
                     value={profileData.name}
-                    onChange={(e) => setProfileData(prev => ({ ...prev, name: e.target.value }))}
+                    onChange={(e) =>
+                      setProfileData((prev) => ({ ...prev, name: e.target.value }))
+                    }
                     placeholder="John Doe"
                     leftIcon={<User className="h-5 w-5" />}
                   />
@@ -181,13 +216,41 @@ export default function Profile() {
                   />
                 </div>
 
-                <Input
-                  label="Avatar URL"
-                  value={profileData.avatar_url}
-                  onChange={(e) => setProfileData(prev => ({ ...prev, avatar_url: e.target.value }))}
-                  placeholder="https://example.com/avatar.png"
-                  leftIcon={<User className="h-5 w-5" />}
-                />
+                {/* Avatar URL Input */}
+                <div>
+                  <label htmlFor="avatar-url-input" className="block text-sm font-medium text-dark-700 dark:text-dark-300 mb-1">
+                    Avatar URL
+                  </label>
+                  <div className="flex items-end gap-4">
+                    <div className="flex-1">
+                      <Input
+                        id="avatar-url-input"
+                        value={profileData.avatar_url}
+                        onChange={(e) => {
+                          setProfileData((prev) => ({ ...prev, avatar_url: e.target.value }));
+                          setAvatarPreviewError(false);
+                        }}
+                        placeholder="https://example.com/avatar.png"
+                        leftIcon={<User className="h-5 w-5" />}
+                      />
+                    </div>
+                    {profileData.avatar_url && (
+                      <div className="h-12 w-12 rounded-full bg-dark-100 dark:bg-dark-800 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                        {avatarPreviewError ? (
+                          <AlertTriangle className="h-5 w-5 text-dark-400" />
+                        ) : (
+                          <img
+                            key={profileData.avatar_url}
+                            src={profileData.avatar_url}
+                            alt="Avatar Preview"
+                            onError={() => setAvatarPreviewError(true)}
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
 
                 <div className="flex justify-end">
                   <Button
@@ -208,21 +271,32 @@ export default function Profile() {
                   <div className="flex items-start sm:items-center gap-3">
                     <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5 sm:mt-0" />
                     <div>
-                      <h4 className="font-medium text-green-900 dark:text-green-100">Account Secure</h4>
-                      <p className="text-sm text-green-700 dark:text-green-300">Your account is protected with secure authentication</p>
+                      <h4 className="font-medium text-green-900 dark:text-green-100">
+                        Account Secure
+                      </h4>
+                      <p className="text-sm text-green-700 dark:text-green-300">
+                        Your account is protected with secure authentication
+                      </p>
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <h4 className="font-medium text-dark-900 dark:text-dark-100 mb-4">Change Password</h4>
+                  <h4 className="font-medium text-dark-900 dark:text-dark-100 mb-4">
+                    Change Password
+                  </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="relative sm:col-span-2">
                       <Input
                         label="Current Password"
                         type={showCurrentPassword ? 'text' : 'password'}
                         value={passwordData.currentPassword}
-                        onChange={(e) => setPasswordData(prev => ({ ...prev, currentPassword: e.target.value }))}
+                        onChange={(e) =>
+                          setPasswordData((prev) => ({
+                            ...prev,
+                            currentPassword: e.target.value,
+                          }))
+                        }
                         placeholder="••••••••"
                         leftIcon={<Lock className="h-5 w-5" />}
                       />
@@ -232,7 +306,11 @@ export default function Profile() {
                         aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
                         className="absolute right-3 top-[38px] text-dark-400 hover:text-dark-600 dark:hover:text-dark-300"
                       >
-                        {showCurrentPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                        {showCurrentPassword ? (
+                          <EyeOff className="h-5 w-5" />
+                        ) : (
+                          <Eye className="h-5 w-5" />
+                        )}
                       </button>
                     </div>
                     <div className="relative">
@@ -240,7 +318,12 @@ export default function Profile() {
                         label="New Password"
                         type={showNewPassword ? 'text' : 'password'}
                         value={passwordData.newPassword}
-                        onChange={(e) => setPasswordData(prev => ({ ...prev, newPassword: e.target.value }))}
+                        onChange={(e) =>
+                          setPasswordData((prev) => ({
+                            ...prev,
+                            newPassword: e.target.value,
+                          }))
+                        }
                         placeholder="••••••••"
                         leftIcon={<Lock className="h-5 w-5" />}
                       />
@@ -258,7 +341,12 @@ export default function Profile() {
                         label="Confirm New Password"
                         type={showConfirmPassword ? 'text' : 'password'}
                         value={passwordData.confirmPassword}
-                        onChange={(e) => setPasswordData(prev => ({ ...prev, confirmPassword: e.target.value }))}
+                        onChange={(e) =>
+                          setPasswordData((prev) => ({
+                            ...prev,
+                            confirmPassword: e.target.value,
+                          }))
+                        }
                         placeholder="••••••••"
                         leftIcon={<Lock className="h-5 w-5" />}
                       />
@@ -285,7 +373,9 @@ export default function Profile() {
                 </div>
 
                 <div className="pt-6 border-t border-dark-200 dark:border-dark-700">
-                  <h4 className="font-medium text-dark-900 dark:text-dark-100 mb-4">Sessions</h4>
+                  <h4 className="font-medium text-dark-900 dark:text-dark-100 mb-4">
+                    Sessions
+                  </h4>
                   <Button
                     variant="outline"
                     onClick={logout}
@@ -304,7 +394,9 @@ export default function Profile() {
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="h-5 w-5 text-red-500 mt-0.5 flex-shrink-0" />
                     <div>
-                      <h4 className="font-medium text-red-900 dark:text-red-100">Danger Zone</h4>
+                      <h4 className="font-medium text-red-900 dark:text-red-100">
+                        Danger Zone
+                      </h4>
                       <p className="text-sm text-red-700 dark:text-red-300 mt-1">
                         Once you delete your account, there is no going back. Please be certain.
                       </p>
@@ -313,9 +405,12 @@ export default function Profile() {
                 </div>
 
                 <div>
-                  <h4 className="font-medium text-dark-900 dark:text-dark-100 mb-4">Delete Account</h4>
+                  <h4 className="font-medium text-dark-900 dark:text-dark-100 mb-4">
+                    Delete Account
+                  </h4>
                   <p className="text-dark-600 dark:text-dark-400 mb-4">
-                    Permanently delete your account and all associated data including analyses, chat history, and settings.
+                    Permanently delete your account and all associated data including analyses,
+                    chat history, and settings.
                   </p>
                   <div className="flex justify-end">
                     <Button
@@ -356,7 +451,12 @@ export default function Profile() {
               label="Current Password"
               type={showCurrentPassword ? 'text' : 'password'}
               value={passwordData.currentPassword}
-              onChange={(e) => setPasswordData(prev => ({ ...prev, currentPassword: e.target.value }))}
+              onChange={(e) =>
+                setPasswordData((prev) => ({
+                  ...prev,
+                  currentPassword: e.target.value,
+                }))
+              }
               placeholder="••••••••"
               leftIcon={<Lock className="h-5 w-5" />}
             />
